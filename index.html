@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ritmo · Haz que cada día cuente</title>
+<meta name="description" content="Ritmo: planea tu agenda, mueve tus tareas por estados y sostén tus hábitos en un solo lugar.">
+<meta name="theme-color" content="#0c0c11">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230c0c11'/%3E%3Cpath d='M5 16h22' stroke='%237a7a8c' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='16' r='4' fill='%23ff6a1a'/%3E%3Ccircle cx='24' cy='16' r='3.2' fill='%230c0c11' stroke='%23e8e8f0' stroke-width='2.4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/css/landing.css">
+</head>
+<body>
+<div class="page">
+  <header class="nav-wrap">
+    <nav class="nav" aria-label="Principal">
+      <a class="logo" href="#" aria-label="Ritmo, inicio">
+        <svg viewBox="0 0 40 16" aria-hidden="true"><path d="M3 8h34" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".4"/><circle cx="6" cy="8" r="4.6" fill="#ff6a1a"/><circle cx="20" cy="8" r="4.6" fill="currentColor"/><circle cx="34" cy="8" r="3.6" fill="#0c0c11" stroke="currentColor" stroke-width="2.4"/></svg>
+        ritmo
+      </a>
+      <a class="nav-pill" href="#producto">Producto <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></a>
+      <div class="nav-links">
+        <a href="#como">Cómo funciona</a>
+        <a href="#habitos">Hábitos</a>
+        <a href="INVESTIGACION.md">Investigación</a>
+      </div>
+      <div class="nav-actions">
+        <a class="nav-login" href="app.html">Entrar</a>
+        <a class="btn btn-dark" href="app.html">Empezar</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="scene" aria-hidden="true">
+        <div class="world">
+          <div class="floor"></div>
+          <div class="path"></div>
+          <div class="cube" style="--x:330px;--y:-10px;--w:150px;--d:150px;--h:70px"><i class="top"></i><i class="front"></i><i class="side"></i><i class="back"></i><i class="left"></i></div>
+          <div class="cube" style="--x:330px;--y:-185px;--w:150px;--d:150px;--h:170px"><i class="top"></i><i class="front"></i><i class="side"></i><i class="back"></i><i class="left"></i></div>
+          <div class="cube" style="--x:330px;--y:-360px;--w:150px;--d:150px;--h:290px"><i class="top"></i><i class="front"></i><i class="side"></i><i class="back"></i><i class="left"></i></div>
+          <div class="cube" style="--x:330px;--y:-535px;--w:150px;--d:150px;--h:420px"><i class="top"></i><i class="front"></i><i class="side"></i><i class="back"></i><i class="left"></i></div>
+        </div>
+        <div class="coin">
+          <div class="coin-edge"></div>
+          <div class="coin-face">
+            <svg viewBox="0 0 60 24"><path d="M6 12h48" stroke-width="4.5" stroke-linecap="round"/><circle cx="10" cy="12" r="6.5"/><circle cx="30" cy="12" r="6.5"/><circle cx="50" cy="12" r="5" class="ring"/></svg>
+          </div>
+          <div class="coin-shadow"></div>
+        </div>
+        <div class="vignette"></div>
+      </div>
+
+      <div class="hero-copy">
+        <h1 id="heroTitle">Haz que cada<br>día cuente</h1>
+        <p>Planea tu agenda, mueve tus tareas por estados y sostén tus hábitos. Todo tu ritmo en un solo lugar.</p>
+        <div class="cta">
+          <a class="btn btn-orange" href="app.html">Empezar ahora</a>
+          <a class="btn btn-dark" href="#como">Ver cómo funciona</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="features" id="como" aria-labelledby="featTitle">
+      <h2 id="featTitle">Tres vistas, una sola agenda</h2>
+      <div class="feat-grid" id="producto">
+        <article>
+          <span class="feat-line l-orange"></span>
+          <h3>Hoy</h3>
+          <p>Tu día como una ruta: lo que toca ahora, lo que sigue y lo que quedó pendiente. Escribe «Llamar a Laura mañana 3pm» y Ritmo entiende el resto.</p>
+        </article>
+        <article>
+          <span class="feat-line l-blue"></span>
+          <h3>Calendario y tablero</h3>
+          <p>Haz clic en un día para crear una tarea con hora, notas y enlaces. Muévela por estados como en Trello o Taiga, con límites de trabajo en curso.</p>
+        </article>
+        <article id="habitos">
+          <span class="feat-line l-green"></span>
+          <h3>Hábitos que se sostienen</h3>
+          <p>Planes «cuando… entonces…», versión mínima para días difíciles y la regla de no fallar dos veces. Tu racha no se rompe por un mal día.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Ritmo · Tus datos se quedan en tu navegador.</span>
+    <a href="app.html">Abrir la app →</a>
+  </footer>
+</div>
+</body>
+</html>
