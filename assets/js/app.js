@@ -25,6 +25,7 @@ function renderShell() {
     <div class="rail-foot">
       <a class="rail-link" href="#/ajustes" id="navSettings">${icon('settings')}Ajustes</a>
       <button class="rail-link" type="button" data-a="help">${icon('keyboard')}Atajos<kbd>?</kbd></button>
+      <button class="rail-link" type="button" id="installBtn" hidden>${icon('arrowUpRight')}Instalar app</button>
       <div class="rail-sync" data-sync-slot></div>
     </div>`;
   $('#mtop').innerHTML = `<a class="brand" href="#/hoy" aria-label="Ritmo, ir a Hoy">${BRAND_SVG}Ritmo</a>
@@ -288,5 +289,16 @@ function init() {
   }, 30000);
   render();
   if (typeof RitmoSync !== 'undefined') RitmoSync.init();
+  // Instalación como app (PWA): el navegador avisa cuando se puede instalar
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#installBtn').hidden = false; });
+  window.addEventListener('appinstalled', () => { $('#installBtn').hidden = true; toast('Ritmo quedó instalada en tu equipo'); });
+  $('#installBtn').addEventListener('click', async () => {
+    if (!installEvt) return;
+    installEvt.prompt();
+    await installEvt.userChoice;
+    installEvt = null;
+    $('#installBtn').hidden = true;
+  });
 }
 init();
