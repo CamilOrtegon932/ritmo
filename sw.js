@@ -1,7 +1,7 @@
 /* Ritmo — service worker: la app abre al instante y funciona sin conexión.
    Estrategia: red primero para los archivos propios (siempre la última versión si hay internet),
    caché como respaldo. Firebase y otros dominios pasan directo. */
-const CACHE = 'ritmo-v3';
+const CACHE = 'ritmo-v4';
 const SHELL = [
   './', './index.html', './app.html', './manifest.webmanifest',
   './assets/css/app.css', './assets/css/landing.css',

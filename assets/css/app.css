@@ -852,3 +852,13 @@ html[data-theme="dark"] .cell.is-weekend,html[data-theme="dark"] .cell.is-out,ht
 .rail-sync .sync-hint{display:none}
 .rail-sync .sync-note{color:var(--rail-ink-2);font-size:var(--t-xs)}
 .rail-sync .btn{width:100%}
+
+/* ---------- Listas desplegables nativas: colores explícitos (evita blanco sobre blanco) ---------- */
+select option,select optgroup{background-color:#ffffff;color:#111a27}
+html[data-theme="dark"] select,html[data-theme="dark"] select.input{background-color:#1a1a22;color-scheme:dark}
+html[data-theme="dark"] select option,html[data-theme="dark"] select optgroup{background-color:#1a1a22;color:#f2f2f7}
+html[data-theme="dark"] select option:checked{background-color:#ff6a1a;color:#ffffff}
+html[data-theme="dark"] .prop-v select.input,html[data-theme="dark"] .qc-row select.input{background-color:rgba(255,255,255,.04)}
+@media (prefers-color-scheme:dark){
+  html[data-theme="system"] select option,html[data-theme="system"] select optgroup{background-color:#1a1a22;color:#f2f2f7}
+}
