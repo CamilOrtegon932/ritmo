@@ -26,7 +26,84 @@ function stationBtn(t, size = '') {
   return `<button type="button" class="station ${size} c-${taskColor(t)} ${done ? 'is-done' : ''} ${ui.flash === t.id ? 'flash' : ''}" data-a="task-toggle" data-id="${t.id}" aria-pressed="${done}" aria-label="${done ? 'Marcar como pendiente' : 'Marcar como hecha'}: ${esc(t.title)}">${icon('check')}</button>`;
 }
 
+/* ================= Hoy en el celular: limpio, una sola pregunta ("¿qué toca hoy?") ================= */
+const isPhone = () => matchMedia('(max-width: 640px)').matches;
+const LABEL_ICON = { l_work: 'board', l_personal: 'heart', l_health: 'dumbbell', l_study: 'book', l_home: 'home' };
+function taskIcon(x) {
+  const id = (x.labels || [])[0];
+  return LABEL_ICON[id] || (id ? 'tag' : 'checklist');
+}
+function viewTodayMobile() {
+  const t = todayS();
+  if (!ui.mday) ui.mday = t;
+  const sel = ui.mday, d = pd(sel);
+  const week = weekDays(weekStartS(sel));
+  const list = S.tasks.filter(x => x.date === sel)
+    .sort((a, b) => (a.start ? 0 : 1) - (b.start ? 0 : 1) || byStart(a, b));
+  const done = list.filter(isDone).length;
+  const nextId = (list.find(x => !isDone(x)) || {}).id;
+  const isToday = sel === t;
+
+  // Un único aviso, solo si aporta: atrasadas, o lo siguiente con hora
+  let banner = '';
+  if (isToday) {
+    const late = S.tasks.filter(isOverdue).length;
+    const nm = nowMin();
+    const nxt = list.find(x => !isDone(x) && x.start && toMin(endOf(x)) > nm);
+    if (late) banner = `<button type="button" class="mt-banner" data-a="m-late"><span class="mt-bell">${icon('flag')}</span><span>${late === 1 ? 'Tienes 1 tarea de días anteriores' : `Tienes ${late} tareas de días anteriores`}</span>${icon('chevR')}</button>`;
+    else if (nxt) {
+      const now = toMin(nxt.start) <= nm;
+      banner = `<button type="button" class="mt-banner" data-a="task-open" data-id="${nxt.id}"><span class="mt-bell">${icon('clock')}</span><span>${now ? 'Ahora' : 'En ' + fmtDur(toMin(nxt.start) - nm)}: ${esc(nxt.title)}</span>${icon('chevR')}</button>`;
+    }
+  }
+
+  const items = list.map((x, i) => {
+    const dn = isDone(x);
+    return `<li class="mt-item ${dn ? 'is-done' : ''} ${x.id === nextId ? 'is-next' : ''}">
+      <button type="button" class="mt-num" data-a="task-toggle" data-id="${x.id}" aria-label="${dn ? 'Marcar como pendiente' : 'Marcar como hecha'}: ${esc(x.title)}">${dn ? icon('check') : i + 1}</button>
+      <button type="button" class="mt-card" data-a="task-open" data-id="${x.id}">
+        <span class="mt-ico">${icon(taskIcon(x))}</span>
+        <span class="mt-t">${esc(x.title)}</span>
+        <span class="mt-time">${x.start ? fmtTime(x.start) : 'Sin hora'}</span>
+      </button>
+    </li>`;
+  }).join('');
+
+  const habits = isToday ? activeHabits().filter(h => habitDueOn(h, t)) : [];
+  const hDone = habits.filter(h => ['done', 'min'].includes(hState(h, t))).length;
+
+  return `<div class="mt">
+    <header class="mt-top">
+      <div class="mt-head">
+        <h1>${cap(DAYS[d.getDay()])} ${d.getDate()}, ${d.getFullYear()}</h1>
+        <div class="mt-acts">
+          <button type="button" class="mt-ic" data-a="palette" aria-label="Buscar">${icon('search')}</button>
+          <a class="mt-ic" href="#/calendario" aria-label="Abrir calendario">${icon('calendar')}</a>
+        </div>
+      </div>
+      <div class="mt-week" role="tablist" aria-label="Días de la semana">${week.map(k => {
+        const kd = pd(k), has = S.tasks.some(x => x.date === k && !isDone(x));
+        return `<button type="button" role="tab" aria-selected="${k === sel}" class="mt-day ${k === sel ? 'is-sel' : ''} ${k === t ? 'is-today' : ''}" data-a="mday" data-date="${k}"><span>${cap(DAY3[kd.getDay()])}</span><b>${kd.getDate()}</b><i class="${has ? 'on' : ''}"></i></button>`;
+      }).join('')}</div>
+      ${banner}
+    </header>
+    <section class="mt-sec" aria-labelledby="mtTitle">
+      <div class="mt-sh">
+        <div><h2 id="mtTitle">${isToday ? 'Tareas de hoy' : sel === addDaysS(t, 1) ? 'Tareas de mañana' : 'Tareas del ' + DAYS[d.getDay()]}</h2>${list.length ? `<p>${done} de ${list.length} hechas</p>` : ''}</div>
+        <button type="button" class="mt-new" data-a="m-new">${icon('plus')}Nueva</button>
+      </div>
+      ${list.length ? `<ol class="mt-list">${items}</ol>`
+        : `<div class="mt-empty"><b>${isToday ? 'Tu día está libre' : 'Nada planeado'}</b><span>Toca «Nueva» para agregar lo primero que quieras hacer.</span></div>`}
+    </section>
+    ${habits.length ? `<section class="mt-sec" aria-labelledby="mtHab">
+      <div class="mt-sh"><div><h2 id="mtHab">Hábitos</h2><p>${hDone} de ${habits.length} hechos</p></div></div>
+      <ul class="mt-habits">${habits.map(h => `<li class="c-${h.color} ${okState(hState(h, t)) ? 'is-done' : ''}">${habitStation(h, t, 'lg')}<button type="button" class="mt-hname" data-a="h-open" data-id="${h.id}">${esc(h.name)}${h.kind === 'count' ? `<small>${(hEntry(h, t) || {}).n || 0}/${h.target} ${esc(h.unit)}</small>` : ''}</button></li>`).join('')}</ul>
+    </section>` : ''}
+  </div>`;
+}
+
 function viewToday() {
+  if (isPhone()) return viewTodayMobile();
   const t = todayS();
   const mine = S.tasks.filter(x => x.date === t);
   const timed = mine.filter(x => x.start).sort(byStart);

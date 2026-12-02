@@ -41,6 +41,7 @@ function renderNav() {
 }
 function renderMain() {
   const main = $('#main');
+  document.body.dataset.view = ui.view;
   main.innerHTML = VIEWS[ui.view]();
   if (AFTER[ui.view]) AFTER[ui.view]();
   document.title = `${TITLES[ui.view]} · Ritmo`;
@@ -117,6 +118,9 @@ function onClick(e) {
       break;
     }
     case 'fresh-dismiss': S.settings.freshSeen = todayS(); save(); render(); break;
+    case 'mday': ui.mday = el.dataset.date; renderMain(); break;
+    case 'm-new': openQuickCreate(el, { date: ui.mday || todayS() }); break;
+    case 'm-late': ui.board.when = 'overdue'; go('tablero'); break;
     case 'late-done':
     case 'late-tomorrow': {
       const t = todayS(), nm = nowMin();
@@ -278,6 +282,11 @@ function init() {
     $('#main').focus({ preventScroll: true });
     window.scrollTo(0, 0);
   });
+  // Al cruzar el tamaño de celular, cambia el diseño de Hoy
+  let wasPhone = isPhone();
+  const onBp = () => { if (isPhone() !== wasPhone) { wasPhone = isPhone(); renderMain(); } };
+  addEventListener('resize', onBp);
+  matchMedia('(max-width: 640px)').addEventListener('change', onBp);
   let lastDay = todayS();
   setInterval(() => {
     if (document.hidden) return;
