@@ -147,6 +147,7 @@ function openQuickCreate(anchor, preset = {}) {
     <div class="qc-row">${icon('calendar')}<input type="hidden" name="date" value="${date}"><div class="qc-date"><button type="button" class="btn btn-ghost btn-sm btn-icon" data-step="-1" aria-label="Día anterior">${icon('chevL')}</button><span aria-live="polite">${esc(cap(fmtLong(date)))}</span><button type="button" class="btn btn-ghost btn-sm btn-icon" data-step="1" aria-label="Día siguiente">${icon('chevR')}</button></div></div>
     <div class="qc-row">${icon('clock')}<select class="input input-sm" name="start" aria-label="Hora de inicio">${timeOptions(preset.start || '', { none: 'Todo el día' })}</select><span>–</span><select class="input input-sm" name="end" aria-label="Hora de fin" ${preset.start ? '' : 'disabled'}>${preset.start ? timeOptions(preset.end || fromMin(toMin(preset.start) + 60), { after: toMin(preset.start), none: '' }) : '<option value="">—</option>'}</select></div>
     <div class="qc-row">${icon('status')}<select class="input input-sm" name="status" aria-label="Estado">${statuses}</select></div>
+    <div class="qc-row">${icon('habits')}<select class="input input-sm" name="repeat" aria-label="Repetir">${REPEATS.map(r => `<option value="${r.v}">${r.n}</option>`).join('')}</select></div>
     <div class="qc-labels">${labels}</div>
     <div class="qc-actions"><button type="button" class="btn btn-ghost btn-sm" data-more>Más opciones</button><button class="btn btn-primary btn-sm">Crear tarea</button></div>
   </form>`;
@@ -173,9 +174,13 @@ function openQuickCreate(anchor, preset = {}) {
         const fd = new FormData(f);
         const p = parseQuick(fd.get('title'));
         if (!p.title) { title.focus(); return; }
+        const qDate = (p.repeat ? '' : p.date) || fd.get('date') || p.date || '';
+        const rf = fd.get('repeat');
+        const repeat = p.repeat || (rf ? { freq: rf, days: rf === 'weekly' ? [pd(qDate || todayS()).getDay()] : [], until: '' } : null);
         const t = createTask({
           title: p.title,
-          date: p.date || fd.get('date') || '',
+          repeat,
+          date: qDate,
           start: p.start || fd.get('start') || '',
           end: p.start ? p.end : (fd.get('end') || ''),
           status: fd.get('status'),
@@ -194,7 +199,7 @@ function openQuickCreate(anchor, preset = {}) {
 }
 
 /* ---------- Panel lateral (side peek) ---------- */
-function openTask(id) { ui.peek = { kind: 'task', id }; renderPeek(true); }
+function openTask(id, occ) { ui.peek = { kind: 'task', id, occ: occ || '' }; renderPeek(true); }
 function openHabit(id) { ui.peek = { kind: 'habit', id }; renderPeek(true); }
 function openHabitEditor(id, tpl) { ui.peek = { kind: 'habit-edit', id: id || null, tpl: tpl || null }; renderPeek(true); }
 function closePeek() {
@@ -239,7 +244,8 @@ function autogrow(el) { el.style.height = 'auto'; el.style.height = el.scrollHei
 
 function taskPeekHTML(t) {
   const st = statusById(t.status);
-  const done = isDone(t);
+  const occ = isRepeat(t) && ui.peek && ui.peek.occ ? ui.peek.occ : '';
+  const done = occ ? !!(t.doneDates && t.doneDates[occ]) : isDone(t);
   const optgroups = GROUPS.map(g => {
     const opts = S.statuses.filter(s => s.group === g.id).map(s => `<option value="${s.id}" ${s.id === t.status ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
     return opts ? `<optgroup label="${g.name}">${opts}</optgroup>` : '';
@@ -264,10 +270,17 @@ function taskPeekHTML(t) {
     <div class="props">
       <div class="prop-k">${icon('status')}Estado</div>
       <div class="prop-v"><span class="selwrap c-${st.color}"><span class="dot"></span><select class="input" data-f="status" aria-label="Estado">${optgroups}</select></span></div>
-      <div class="prop-k">${icon('calendar')}Fecha</div>
+      <div class="prop-k">${icon('calendar')}${isRepeat(t) ? 'Empieza' : 'Fecha'}</div>
       <div class="prop-v"><button type="button" class="input date-btn" data-a="pick-date" aria-label="Fecha: ${t.date ? fmtLong(t.date) : 'sin fecha'}. Cambiar">${t.date ? esc(cap(fmtLong(t.date))) : '<span class="hint">Sin fecha</span>'}</button>${isOverdue(t) ? `<span class="chip chip-danger">Vencida</span>` : ''}</div>
       <div class="prop-k">${icon('clock')}Hora</div>
       <div class="prop-v"><select class="input" data-f="start" aria-label="Hora de inicio">${timeOptions(t.start, { none: 'Todo el día' })}</select>${t.start ? `<span class="muted">–</span><select class="input" data-f="end" aria-label="Hora de fin">${timeOptions(endOf(t), { after: toMin(t.start), none: '' })}</select>` : ''}</div>
+      <div class="prop-k">${icon('habits')}Repetir</div>
+      <div class="prop-v prop-repeat">
+        <select class="input" data-f="repeat" aria-label="Repetir">${REPEATS.map(r => `<option value="${r.v}" ${(t.repeat ? t.repeat.freq : '') === r.v ? 'selected' : ''}>${r.n}</option>`).join('')}</select>
+        ${isRepeat(t) && t.repeat.freq === 'weekly' ? `<div class="day-row">${dowOrder().map(g => `<label title="${cap(DAYS[g])}"><input type="checkbox" data-f="rday" value="${g}" ${(t.repeat.days && t.repeat.days.length ? t.repeat.days : [pd(t.date).getDay()]).includes(g) ? 'checked' : ''} aria-label="${DAYS[g]}"><span>${DAY1[g]}</span></label>`).join('')}</div>` : ''}
+        ${isRepeat(t) ? `<button type="button" class="input date-btn" data-a="pick-until">${t.repeat.until ? 'Hasta el ' + esc(fmtLong(t.repeat.until)) : 'Sin fecha de fin'}</button>
+          ${occ ? `<button type="button" class="btn btn-ghost btn-sm" data-a="skip-occ">Quitar solo el ${esc(fmtRel(occ).toLowerCase())}</button>` : ''}` : ''}
+      </div>
       <div class="prop-k">${icon('flag')}Prioridad</div>
       <div class="prop-v"><span class="selwrap c-${pr.color}"><span class="dot"></span><select class="input" data-f="priority" aria-label="Prioridad">${prios}</select></span></div>
       <div class="prop-k">${icon('tag')}Etiquetas</div>
@@ -324,6 +337,17 @@ function bindPeek() {
       updateTask(t, { labels: S.labels.filter(l => set.has(l.id)).map(l => l.id) });
     } else if (f === 'blocked') updateTask(t, { blocked: el.checked });
     else if (f === 'priority') updateTask(t, { priority: Number(el.value) });
+    else if (f === 'repeat') {
+      const prev = t.repeat || {};
+      const date = t.date || todayS();
+      updateTask(t, { date, repeat: el.value ? { freq: el.value, days: prev.days && prev.days.length ? prev.days : [pd(date).getDay()], until: prev.until || '' } : null });
+    }
+    else if (f === 'rday') {
+      const set = new Set(t.repeat.days && t.repeat.days.length ? t.repeat.days : [pd(t.date).getDay()]);
+      el.checked ? set.add(Number(el.value)) : set.delete(Number(el.value));
+      if (!set.size) { toast('Elige al menos un día'); renderPeek(); return; }
+      updateTask(t, { repeat: { ...t.repeat, days: [...set] } });
+    }
     else if (f === 'status') { if (!isDone(t)) t.prevStatus = t.status; updateTask(t, { status: el.value }); }
     else if (f === 'start') {
       const dur = t.start ? toMin(endOf(t)) - toMin(t.start) : 60;
@@ -390,7 +414,7 @@ function renderPalette(q) {
   const items = [];
   if (q.trim()) {
     const p = parseQuick(q);
-    if (p.title) items.push({ g: 'Crear', icon: 'plus', label: `Crear tarea «${p.title}»`, hint: [p.date ? fmtRel(p.date) : 'Sin fecha', p.start ? fmtTime(p.start) : ''].filter(Boolean).join(' · '), fn: () => { const t = createTask({ title: p.title, date: p.date, start: p.start, end: p.end, labels: p.labels, priority: p.priority ?? 0 }); render(); toast('Tarea creada', { label: 'Abrir', fn: () => openTask(t.id) }); } });
+    if (p.title) items.push({ g: 'Crear', icon: 'plus', label: `Crear tarea «${p.title}»`, hint: [p.date ? fmtRel(p.date) : 'Sin fecha', p.start ? fmtTime(p.start) : ''].filter(Boolean).join(' · '), fn: () => { const t = createTask({ title: p.title, date: p.date, start: p.start, end: p.end, labels: p.labels, priority: p.priority ?? 0, repeat: p.repeat }); render(); toast('Tarea creada', { label: 'Abrir', fn: () => openTask(t.id) }); } });
   }
   const actions = [
     ...VIEW_LIST.map(v => ({ g: 'Ir a', icon: v.icon, label: v.name, hint: `G ${v.key}`, fn: () => go(v.id) })),

@@ -33,10 +33,10 @@ function viewCalendar() {
 }
 
 function dayItems(d) {
-  return S.tasks.filter(x => x.date === d).sort((a, b) => (a.start ? 1 : 0) - (b.start ? 1 : 0) || byStart(a, b));
+  return tasksOn(d).sort((a, b) => (a.start ? 1 : 0) - (b.start ? 1 : 0) || byStart(a, b));
 }
 function pillHTML(x) {
-  return `<div class="pill c-${taskColor(x)} ${isDone(x) ? 'is-done' : ''}" role="button" tabindex="0" draggable="true" data-a="task-open" data-id="${x.id}" data-drag="${x.id}" title="${esc(x.title)}${x.start ? ' · ' + fmtTime(x.start) : ''} · ${esc(statusById(x.status).name)}"><span class="pill-dot"></span><span class="pill-t">${x.start ? `<b>${fmtTime(x.start)}</b>` : ''}${esc(x.title)}</span></div>`;
+  return `<div class="pill c-${taskColor(x)} ${isDone(x) ? 'is-done' : ''}" role="button" tabindex="0" draggable="true" data-a="task-open" data-id="${x.id}" ${x._occ ? `data-occ="${x._occ}"` : ''} data-drag="${x.id}" title="${esc(x.title)}${x.start ? ' · ' + fmtTime(x.start) : ''} · ${esc(statusById(x.status).name)}"><span class="pill-dot"></span><span class="pill-t">${x.start ? `<b>${fmtTime(x.start)}</b>` : ''}${esc(x.title)}</span>${x._occ ? icon('habits', 'pill-rep') : ''}</div>`;
 }
 
 function monthHTML() {
@@ -88,7 +88,7 @@ function evHTML(it) {
   const w = 100 / it.n, left = it.col * w;
   const short = h < 40;
   const time = short && it.n > 1 ? '' : `<span class="ev-time">${short || it.n > 1 ? fmtTime(x.start) : `${fmtTime(x.start)} – ${fmtTime(endOf(x))}`}</span>`;
-  return `<div class="ev c-${taskColor(x)} ${isDone(x) ? 'is-done' : ''} ${short ? 'is-short' : ''}" style="top:${top}px;height:${h}px;left:calc(${left}% + 2px);width:calc(${w}% - 5px)" data-ev="${x.id}" role="button" tabindex="0" title="${esc(x.title)} · ${fmtTime(x.start)} – ${fmtTime(endOf(x))}" aria-label="${esc(x.title)}, de ${fmtTime(x.start)} a ${fmtTime(endOf(x))}"><b>${esc(x.title)}</b>${time}<span class="ev-resize" data-resize aria-hidden="true"></span></div>`;
+  return `<div class="ev c-${taskColor(x)} ${isDone(x) ? 'is-done' : ''} ${short ? 'is-short' : ''}" style="top:${top}px;height:${h}px;left:calc(${left}% + 2px);width:calc(${w}% - 5px)" data-ev="${x.id}" ${x._occ ? `data-occ="${x._occ}"` : ''} role="button" tabindex="0" title="${esc(x.title)} · ${fmtTime(x.start)} – ${fmtTime(endOf(x))}" aria-label="${esc(x.title)}, de ${fmtTime(x.start)} a ${fmtTime(endOf(x))}"><b>${esc(x.title)}</b>${time}<span class="ev-resize" data-resize aria-hidden="true"></span></div>`;
 }
 
 function gridHTML(days) {
@@ -97,11 +97,11 @@ function gridHTML(days) {
     const p = d <= t ? dayHabitProgress(d) : null;
     return `<div class="tg-day ${d === t ? 'is-today' : ''}"><span class="tg-wd">${DAY3[pd(d).getDay()]}</span><button type="button" class="tg-num num" data-a="goday" data-date="${d}" aria-label="Ver ${fmtLong(d)}">${pd(d).getDate()}</button><span class="tg-hab">${p && p.total ? `${p.done}/${p.total} hábitos` : '&nbsp;'}</span></div>`;
   }).join('');
-  const allday = days.map(d => `<div class="tg-ad" data-a="ad-cell" data-date="${d}" data-drop="${d}" data-allday="1">${S.tasks.filter(x => x.date === d && !x.start).sort(byOrder).map(pillHTML).join('')}</div>`).join('');
+  const allday = days.map(d => `<div class="tg-ad" data-a="ad-cell" data-date="${d}" data-drop="${d}" data-allday="1">${tasksOn(d).filter(x => !x.start).sort(byOrder).map(pillHTML).join('')}</div>`).join('');
   const hours = Array.from({ length: 24 }, (_, h) => (h ? `<span style="top:${h * HOUR}px">${fmtHour(h)}</span>` : '')).join('')
     + (days.includes(t) ? `<b class="now-tag" style="top:${nowMin() / 60 * HOUR}px">${fmtTime(fromMin(nowMin()))}</b>` : '');
   const cols = days.map(d => {
-    const evs = layoutDay(S.tasks.filter(x => x.date === d && x.start));
+    const evs = layoutDay(tasksOn(d).filter(x => x.start));
     return `<div class="tg-col ${isWeekend(d) ? 'is-weekend' : ''}" data-col="${d}" aria-label="${fmtLong(d)}">${evs.map(evHTML).join('')}${d === t ? `<div class="now-line" style="top:${nowMin() / 60 * HOUR}px"></div>` : ''}</div>`;
   }).join('');
   return `<div class="tg" style="--n:${days.length}">
@@ -178,7 +178,7 @@ function startEvDrag(e, el) {
   const move = ev => {
     if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
     if (!moved) { moved = true; el.classList.add('is-moving'); closePop(); }
-    const hit = cols.find(c => { const r = c.getBoundingClientRect(); return ev.clientX >= r.left && ev.clientX < r.right; }) || el.parentElement;
+    const hit = isRepeat(t) ? el.parentElement : (cols.find(c => { const r = c.getBoundingClientRect(); return ev.clientX >= r.left && ev.clientX < r.right; }) || el.parentElement);
     const s = clamp(Math.round((minAt(hit, ev.clientY) - grab) / SNAP) * SNAP, 0, 24 * 60 - dur);
     target = { d: hit.dataset.col, s };
     if (el.parentElement !== hit) hit.appendChild(el);
@@ -190,7 +190,15 @@ function startEvDrag(e, el) {
   const up = () => {
     document.removeEventListener('pointermove', move);
     document.removeEventListener('pointerup', up);
-    if (!moved) { openTask(t.id); return; }
+    if (!moved) { openTask(t.id, el.dataset.occ); return; }
+    if (isRepeat(t)) {
+      if (target.s === s0) { render(); return; }
+      const before = { start: t.start, end: t.end };
+      updateTask(t, { start: fromMin(target.s), end: fromMin(target.s + dur) });
+      render();
+      toast(`Hora cambiada en toda la serie · ${fmtTime(fromMin(target.s))}`, { label: 'Deshacer', fn: () => { updateTask(t, before); render(); } });
+      return;
+    }
     if (target.d === prev.date && target.s === s0) { render(); return; }
     updateTask(t, { date: target.d, start: fromMin(target.s), end: fromMin(target.s + dur) });
     render();
@@ -251,6 +259,7 @@ function bindPillDnD(root) {
     e.preventDefault();
     const t = taskById(dragId);
     if (!t) return;
+    if (isRepeat(t)) { dragId = null; render(); toast('Esta tarea se repite: cambia sus días desde «Repetir» en su detalle.'); return; }
     const prev = { date: t.date, start: t.start, end: t.end };
     if (z.classList.contains('tg-col')) {
       const dur = t.start ? toMin(endOf(t)) - toMin(t.start) : 60;

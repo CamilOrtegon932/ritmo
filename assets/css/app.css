@@ -1002,3 +1002,6 @@ html.gated,html.gated body{overflow:hidden}
   .pop:not(.menu):not(.dp){left:8px!important;right:8px;top:auto!important;bottom:calc(84px + env(safe-area-inset-bottom));width:auto;max-width:none;border-radius:22px;padding:18px}
 }
 @media (max-width:640px){.toast{width:calc(100vw - 32px);justify-content:space-between;border-radius:16px}}
+.pill .pill-rep{width:12px;height:12px;flex:none;opacity:.7}
+.prop-repeat{flex-direction:column;align-items:flex-start;gap:8px}
+.prop-repeat .day-row span{width:32px;height:32px;font-size:12.5px}

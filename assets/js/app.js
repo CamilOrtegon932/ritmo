@@ -34,7 +34,7 @@ function renderShell() {
 function renderNav() {
   const t = todayS();
   const hp = dayHabitProgress(t);
-  const counts = { hoy: S.tasks.filter(x => x.date === t && !isDone(x)).length, habitos: hp.total - hp.done };
+  const counts = { hoy: tasksOn(t).filter(x => !isDone(x)).length, habitos: hp.total - hp.done };
   $('#nav').innerHTML = VIEW_LIST.map(v => `<li><a class="stop c-${v.color}" href="#/${v.id}" ${ui.view === v.id ? 'aria-current="page"' : ''}><span class="stop-dot"></span>${icon(v.icon)}<span>${v.name}</span>${counts[v.id] ? `<span class="stop-count" aria-label="${counts[v.id]} pendientes">${counts[v.id]}</span>` : ''}</a></li>`).join('');
   const st = $('#navSettings');
   if (ui.view === 'ajustes') st.setAttribute('aria-current', 'page'); else st.removeAttribute('aria-current');
@@ -101,9 +101,15 @@ function onClick(e) {
   const a = el.dataset.a, id = el.dataset.id;
   switch (a) {
     /* tareas */
-    case 'task-open': if (!el.closest('.is-dragging')) openTask(id); break;
+    case 'task-open': if (!el.closest('.is-dragging')) openTask(id, el.dataset.occ); break;
     case 'task-toggle': {
       const t = taskById(id); if (!t) break;
+      if (el.dataset.occ && isRepeat(t)) {
+        const d = el.dataset.occ, nowDone = toggleOcc(t, d);
+        if (nowDone) { flashTask(t); toast(`«${t.title}» hecha · ${fmtRel(d).toLowerCase()}`, { label: 'Deshacer', fn: () => { toggleOcc(t, d); render(); } }); }
+        render();
+        break;
+      }
       toggleDone(t);
       if (isDone(t)) { flashTask(t); toast(`«${t.title || 'Sin título'}» hecha`, { label: 'Deshacer', fn: () => { toggleDone(t); render(); } }); }
       render();
@@ -133,7 +139,24 @@ function onClick(e) {
     }
     /* panel lateral */
     case 'peek-close': closePeek(); break;
-    case 'peek-done': { const t = taskById(ui.peek.id); toggleDone(t); if (isDone(t)) flashTask(t); renderPeek(); renderMain(); renderNav(); break; }
+    case 'pick-until': {
+      const t = taskById(ui.peek.id);
+      openDatePicker(el, t.repeat.until, d => { updateTask(t, { repeat: { ...t.repeat, until: d } }); renderPeek(); renderMain(); });
+      break;
+    }
+    case 'skip-occ': {
+      const t = taskById(ui.peek.id), d = ui.peek.occ;
+      t.skipDates = t.skipDates || {}; t.skipDates[d] = 1; updateTask(t, {});
+      closePeek(); render();
+      toast(`Quitada solo del ${fmtRel(d).toLowerCase()}`, { label: 'Deshacer', fn: () => { delete t.skipDates[d]; updateTask(t, {}); render(); } });
+      break;
+    }
+    case 'peek-done': {
+      const t0 = taskById(ui.peek.id);
+      if (isRepeat(t0) && ui.peek.occ) { if (toggleOcc(t0, ui.peek.occ)) flashTask(t0); renderPeek(); renderMain(); renderNav(); break; }
+    }
+    // falls through
+    case 'peek-done-series': { const t = taskById(ui.peek.id); toggleDone(t); if (isDone(t)) flashTask(t); renderPeek(); renderMain(); renderNav(); break; }
     case 'peek-dup': { const t = duplicateTask(taskById(ui.peek.id)); render(); openTask(t.id); toast('Tarea duplicada'); break; }
     case 'peek-del': { const t = taskById(ui.peek.id); closePeek(); deleteTask(t); render(); break; }
     case 'pick-date': {

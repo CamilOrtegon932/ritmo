@@ -266,7 +266,62 @@ function taskColor(t) {
 const byStart = (a, b) => (a.start || '').localeCompare(b.start || '') || a.order - b.order;
 const byOrder = (a, b) => a.order - b.order;
 const byDateStart = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || byStart(a, b);
-function isOverdue(t) { return !!t.date && t.date < todayS() && !isDone(t); }
+function isOverdue(t) { return !isRepeat(t) && !!t.date && t.date < todayS() && !isDone(t); }
+
+/* ================= Tareas que se repiten =================
+   Una tarea con repeat = { freq, days, until } es una serie: su fecha es el inicio.
+   Cada día que le toca se genera una "ocurrencia" virtual; lo hecho se guarda por día en doneDates,
+   y los días quitados en skipDates. */
+const REPEATS = [
+  { v: '', n: 'No se repite' },
+  { v: 'daily', n: 'Todos los días' },
+  { v: 'weekdays', n: 'Entre semana (lun–vie)' },
+  { v: 'weekly', n: 'Cada semana' },
+  { v: 'monthly', n: 'Cada mes' }
+];
+const isRepeat = t => !!(t && t.repeat && t.repeat.freq);
+function occursOn(t, d) {
+  const r = t.repeat;
+  if (!isRepeat(t) || !t.date || d < t.date) return false;
+  if (r.until && d > r.until) return false;
+  if (t.skipDates && t.skipDates[d]) return false;
+  const dd = pd(d), dow = dd.getDay();
+  if (r.freq === 'daily') return true;
+  if (r.freq === 'weekdays') return dow >= 1 && dow <= 5;
+  if (r.freq === 'weekly') return (r.days && r.days.length ? r.days : [pd(t.date).getDay()]).includes(dow);
+  if (r.freq === 'monthly') return dd.getDate() === pd(t.date).getDate();
+  return false;
+}
+function occurrence(t, d) {
+  const done = !!(t.doneDates && t.doneDates[d]);
+  const base = statusById(t.status).group === 'done' ? firstStatus('todo').id : t.status;
+  return { ...t, date: d, status: done ? firstStatus('done').id : base, _occ: d };
+}
+/* Todas las tareas de un día: las normales con esa fecha y las ocurrencias de las series */
+function tasksOn(d) {
+  const out = [];
+  S.tasks.forEach(t => {
+    if (isRepeat(t)) { if (occursOn(t, d)) out.push(occurrence(t, d)); }
+    else if (t.date === d) out.push(t);
+  });
+  return out;
+}
+function toggleOcc(t, d) {
+  t.doneDates = t.doneDates || {};
+  if (t.doneDates[d]) delete t.doneDates[d]; else t.doneDates[d] = Date.now();
+  updateTask(t, {});
+  return !!t.doneDates[d];
+}
+function repeatText(t) {
+  if (!isRepeat(t)) return '';
+  const r = t.repeat;
+  let s = { daily: 'Todos los días', weekdays: 'Entre semana', monthly: `Cada mes, el día ${pd(t.date).getDate()}` }[r.freq] || '';
+  if (r.freq === 'weekly') {
+    const days = r.days && r.days.length ? r.days : [pd(t.date).getDay()];
+    s = 'Cada ' + dowOrder().filter(g => days.includes(g)).map(g => DAYS[g]).join(', ');
+  }
+  return r.until ? `${s} · hasta el ${fmtDay(r.until)}` : s;
+}
 function endOf(t) { return t.end && toMin(t.end) > toMin(t.start) ? t.end : fromMin(toMin(t.start) + 60); }
 
 function createTask(data) {
@@ -274,6 +329,8 @@ function createTask(data) {
   if (!S.statuses.some(s => s.id === t.status)) t.status = firstStatus('todo').id;
   if (t.start && !t.end) t.end = fromMin(toMin(t.start) + 60);
   if (!t.start) t.end = '';
+  if (isRepeat(t) && !t.date) t.date = todayS();
+  if (!isRepeat(t)) t.repeat = null;
   const col = S.tasks.filter(x => x.status === t.status);
   t.order = col.length ? Math.max(...col.map(x => x.order)) + 1 : 1;
   if (isDone(t)) t.completedAt = Date.now();
@@ -323,7 +380,7 @@ const MONTH_IDX = { ene: 0, enero: 0, feb: 1, febrero: 1, mar: 2, marzo: 2, abr:
 const WD_IDX = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 };
 function parseQuick(text) {
   let s = ' ' + String(text || '') + ' ';
-  const out = { title: '', date: '', start: '', end: '', labels: [], priority: null };
+  const out = { title: '', date: '', start: '', end: '', labels: [], priority: null, repeat: null };
   const take = (re, fn) => { s = s.replace(re, (...m) => (fn(...m) === false ? m[0] : ' ')); };
   const t0 = pd(todayS());
 
@@ -333,6 +390,18 @@ function parseQuick(text) {
     if (!l) return false;
     if (!out.labels.includes(l.id)) out.labels.push(l.id);
   });
+  // Repeticiones (antes que los días sueltos, para no confundir «de lunes a viernes»)
+  take(/\s(todos\s+los\s+d(?:í|i)as|a\s+diario|diario|cada\s+d(?:í|i)a)(?=\s)/i, () => { out.repeat = { freq: 'daily', days: [], until: '' }; });
+  take(/\s(entre\s+semana|de\s+lunes\s+a\s+viernes|d(?:í|i)as\s+h(?:á|a)biles|lunes\s+a\s+viernes)(?=\s)/i, () => { out.repeat = { freq: 'weekdays', days: [], until: '' }; });
+  take(/\s(?:todos\s+los|cada)\s+((?:(?:lunes|martes|mi(?:é|e)rcoles|jueves|viernes|s(?:á|a)bados?|domingos?)(?:\s*,\s*|\s+y\s+)?)+)(?=\s)/i, (m, list) => {
+    const days = (list.match(/lunes|martes|mi(?:é|e)rcoles|jueves|viernes|s(?:á|a)bado|domingo/gi) || []).map(w => WD_IDX[norm(w)]);
+    if (!days.length) return false;
+    out.repeat = { freq: 'weekly', days: [...new Set(days)], until: '' };
+    let n = Math.min(...days.map(g => (g - t0.getDay() + 7) % 7));
+    out.date = ds(addDays(t0, n));
+  });
+  take(/\s(cada\s+semana|semanal(?:mente)?)(?=\s)/i, () => { out.repeat = { freq: 'weekly', days: [], until: '' }; });
+  take(/\s(cada\s+mes|mensual(?:mente)?)(?=\s)/i, () => { out.repeat = { freq: 'monthly', days: [], until: '' }; });
   take(/\spasado\s+ma(ñ|n)ana(?=\s)/i, () => { out.date = ds(addDays(t0, 2)); });
   take(/\shoy(?=\s)/i, () => { out.date = ds(t0); });
   take(/(?<!\bla)\sma(ñ|n)ana(?=\s)/i, () => { out.date = ds(addDays(t0, 1)); });
@@ -381,6 +450,8 @@ function parseQuick(text) {
     });
   }
   out.title = cap(s.replace(/\s+/g, ' ').trim());
+  if (out.repeat && !out.date) out.date = ds(t0);
+  if (out.repeat && out.repeat.freq === 'weekly' && !out.repeat.days.length) out.repeat.days = [pd(out.date).getDay()];
   return out;
 }
 function quickChips(p) {
@@ -388,6 +459,7 @@ function quickChips(p) {
   if (p.date) out.push(`<span class="chip c-blue">${icon('calendar')}${esc(fmtRel(p.date))}</span>`);
   if (p.start) out.push(`<span class="chip c-teal">${icon('clock')}${esc(fmtTime(p.start))}${p.end ? '–' + esc(fmtTime(p.end)) : ''}</span>`);
   p.labels.forEach(id => { const l = labelById(id); if (l) out.push(`<span class="chip c-${l.color}"><span class="dot"></span>${esc(l.name)}</span>`); });
+  if (p.repeat) out.push(`<span class="chip c-purple">${icon('habits')}${esc(repeatText({ repeat: p.repeat, date: p.date || todayS() }))}</span>`);
   if (p.priority != null) { const pr = prioOf(p.priority); out.push(`<span class="chip c-${pr.color}">${icon('flag')}${pr.name}</span>`); }
   return out.join('');
 }

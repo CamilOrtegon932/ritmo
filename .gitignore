@@ -1,0 +1,8 @@
+# Herramientas de desarrollo locales
+.claude/
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/config.local.json
+.firebase/
+node_modules/
+publicar/

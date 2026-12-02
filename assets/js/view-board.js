@@ -6,6 +6,7 @@ const ARCHIVE_DAYS = 14;
 function boardFiltered() {
   const f = ui.board, t = todayS(), we = addDaysS(weekStartS(t), 6), nq = norm(f.q.trim());
   return S.tasks.filter(x => {
+    if (isRepeat(x)) return false; // las rutinas que se repiten viven en Hoy y el Calendario
     if (nq && !norm(x.title).includes(nq) && !norm(x.notes).includes(nq)) return false;
     if (f.label && !(x.labels || []).includes(f.label)) return false;
     if (f.prio !== '' && x.priority !== Number(f.prio)) return false;
@@ -164,7 +165,7 @@ function submitComposer(form) {
   const ta = $('textarea', form);
   const p = parseQuick(ta.value);
   if (!p.title) { ta.focus(); return; }
-  createTask({ title: p.title, date: p.date, start: p.start, end: p.end, labels: p.labels, priority: p.priority ?? 0, status: form.dataset.status });
+  createTask({ title: p.title, date: p.date, start: p.start, end: p.end, labels: p.labels, priority: p.priority ?? 0, repeat: p.repeat, status: form.dataset.status });
   ta.value = '';
   renderMain();
 }

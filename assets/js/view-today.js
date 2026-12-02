@@ -7,6 +7,7 @@ function taskMeta(t, opts = {}) {
   const out = [];
   const st = statusById(t.status);
   if (opts.status !== false && st.group === 'doing') out.push(`<span class="chip c-${st.color}"><span class="dot"></span>${esc(st.name)}</span>`);
+  if (isRepeat(t)) out.push(`<span class="bd" title="${esc(repeatText(t))}">${icon('habits')}${esc(repeatText(t).split(' · ')[0])}</span>`);
   if (t.blocked) out.push(`<span class="chip chip-danger">${icon('block')}Bloqueada</span>`);
   if (opts.date && t.date) {
     const late = isOverdue(t);
@@ -23,7 +24,7 @@ function taskMeta(t, opts = {}) {
 
 function stationBtn(t, size = '') {
   const done = isDone(t);
-  return `<button type="button" class="station ${size} c-${taskColor(t)} ${done ? 'is-done' : ''} ${ui.flash === t.id ? 'flash' : ''}" data-a="task-toggle" data-id="${t.id}" aria-pressed="${done}" aria-label="${done ? 'Marcar como pendiente' : 'Marcar como hecha'}: ${esc(t.title)}">${icon('check')}</button>`;
+  return `<button type="button" class="station ${size} c-${taskColor(t)} ${done ? 'is-done' : ''} ${ui.flash === t.id ? 'flash' : ''}" data-a="task-toggle" data-id="${t.id}" ${t._occ ? `data-occ="${t._occ}"` : ''} aria-pressed="${done}" aria-label="${done ? 'Marcar como pendiente' : 'Marcar como hecha'}: ${esc(t.title)}">${icon('check')}</button>`;
 }
 
 /* ================= Hoy en el celular: limpio, una sola pregunta ("¿qué toca hoy?") ================= */
@@ -38,7 +39,7 @@ function viewTodayMobile() {
   if (!ui.mday) ui.mday = t;
   const sel = ui.mday, d = pd(sel);
   const week = weekDays(weekStartS(sel));
-  const list = S.tasks.filter(x => x.date === sel)
+  const list = tasksOn(sel)
     .sort((a, b) => (a.start ? 0 : 1) - (b.start ? 0 : 1) || byStart(a, b));
   const done = list.filter(isDone).length;
   const nextId = (list.find(x => !isDone(x)) || {}).id;
@@ -60,8 +61,8 @@ function viewTodayMobile() {
   const items = list.map((x, i) => {
     const dn = isDone(x);
     return `<li class="mt-item ${dn ? 'is-done' : ''} ${x.id === nextId ? 'is-next' : ''}">
-      <button type="button" class="mt-num" data-a="task-toggle" data-id="${x.id}" aria-label="${dn ? 'Marcar como pendiente' : 'Marcar como hecha'}: ${esc(x.title)}">${dn ? icon('check') : i + 1}</button>
-      <button type="button" class="mt-card" data-a="task-open" data-id="${x.id}">
+      <button type="button" class="mt-num" data-a="task-toggle" data-id="${x.id}" ${x._occ ? `data-occ="${x._occ}"` : ''} aria-label="${dn ? 'Marcar como pendiente' : 'Marcar como hecha'}: ${esc(x.title)}">${dn ? icon('check') : i + 1}</button>
+      <button type="button" class="mt-card" data-a="task-open" data-id="${x.id}" ${x._occ ? `data-occ="${x._occ}"` : ''}>
         <span class="mt-ico">${icon(taskIcon(x))}</span>
         <span class="mt-t">${esc(x.title)}</span>
         <span class="mt-time">${x.start ? fmtTime(x.start) : 'Sin hora'}</span>
@@ -82,7 +83,7 @@ function viewTodayMobile() {
         </div>
       </div>
       <div class="mt-week" role="tablist" aria-label="Días de la semana">${week.map(k => {
-        const kd = pd(k), has = S.tasks.some(x => x.date === k && !isDone(x));
+        const kd = pd(k), has = tasksOn(k).some(x => !isDone(x));
         return `<button type="button" role="tab" aria-selected="${k === sel}" class="mt-day ${k === sel ? 'is-sel' : ''} ${k === t ? 'is-today' : ''}" data-a="mday" data-date="${k}"><span>${cap(DAY3[kd.getDay()])}</span><b>${kd.getDate()}</b><i class="${has ? 'on' : ''}"></i></button>`;
       }).join('')}</div>
       ${banner}
@@ -105,7 +106,7 @@ function viewTodayMobile() {
 function viewToday() {
   if (isPhone()) return viewTodayMobile();
   const t = todayS();
-  const mine = S.tasks.filter(x => x.date === t);
+  const mine = tasksOn(t);
   const timed = mine.filter(x => x.start).sort(byStart);
   const untimed = mine.filter(x => !x.start).sort((a, b) => Number(isDone(a)) - Number(isDone(b)) || b.priority - a.priority || a.order - b.order);
   const pendingTasks = mine.filter(x => !isDone(x)).length;
@@ -159,8 +160,9 @@ function nowPlate(timed) {
   const current = open.find(x => toMin(x.start) <= nm && toMin(endOf(x)) > nm);
   const next = open.find(x => toMin(x.start) > nm && x !== current);
   if (!current && !next) {
-    const late = open.filter(x => toMin(endOf(x)) <= nm);
-    const ahead = S.tasks.filter(x => x.start && x.date > t && x.date <= addDaysS(t, 14) && !isDone(x)).sort(byDateStart)[0];
+    const late = open.filter(x => !x._occ && toMin(endOf(x)) <= nm);
+    let ahead = null;
+    for (let i = 1; i <= 14 && !ahead; i++) ahead = tasksOn(addDaysS(t, i)).filter(x => x.start && !isDone(x)).sort(byStart)[0] || null;
     const lateBlock = late.length ? `<p class="plate-note">${plural(late.length, 'bloque de hoy quedó', 'bloques de hoy quedaron')} sin marcar.</p>
       <div class="plate-actions"><button type="button" class="btn btn-primary btn-sm" data-a="late-done">${icon('check')}Marcar ${late.length === 1 ? 'como hecho' : 'como hechos'}</button><button type="button" class="btn btn-sm" data-a="late-tomorrow">${icon('arrowR')}Pasar a mañana</button></div>` : '';
     if (ahead) {
@@ -187,15 +189,15 @@ function nowPlate(timed) {
   return `<section class="plate c-${c}" aria-label="${current ? 'Ahora' : 'Siguiente bloque'}">
     <div class="plate-row">
       <div style="min-width:0">
-        <div class="plate-head"><span class="plate-badge">${current ? 'Ahora' : 'Siguiente'}</span><button type="button" class="plate-title" data-a="task-open" data-id="${main.id}">${esc(main.title)}</button></div>
+        <div class="plate-head"><span class="plate-badge">${current ? 'Ahora' : 'Siguiente'}</span><button type="button" class="plate-title" data-a="task-open" data-id="${main.id}" ${main._occ ? `data-occ="${main._occ}"` : ''}>${esc(main.title)}</button></div>
         <div class="plate-sub"><span class="num">${fmtTime(main.start)} – ${fmtTime(endOf(main))}</span>${plateLabels(main)}</div>
       </div>
       <div class="plate-count"><b>${count.n}</b><span>${count.l}</span></div>
     </div>
     ${current ? `<div class="plate-track"><i style="width:${clamp(Math.round((nm - s) / (e - s) * 100), 2, 100)}%"></i></div>` : ''}
     <div class="plate-actions">
-      ${current ? `<button type="button" class="btn btn-primary btn-sm" data-a="task-toggle" data-id="${main.id}">${icon('check')}Marcar hecha</button>` : ''}
-      <button type="button" class="btn btn-sm" data-a="task-open" data-id="${main.id}">Ver detalle</button>
+      ${current ? `<button type="button" class="btn btn-primary btn-sm" data-a="task-toggle" data-id="${main.id}" ${main._occ ? `data-occ="${main._occ}"` : ''}>${icon('check')}Marcar hecha</button>` : ''}
+      <button type="button" class="btn btn-sm" data-a="task-open" data-id="${main.id}" ${main._occ ? `data-occ="${main._occ}"` : ''}>Ver detalle</button>
     </div>
     ${after ? `<div class="plate-next"><span class="station c-${taskColor(after)}"></span>Luego <span class="num">${fmtTime(after.start)}</span><button type="button" data-a="task-open" data-id="${after.id}">${esc(after.title)}</button></div>` : ''}
   </section>`;
@@ -221,7 +223,7 @@ function routeHTML(timed, untimed) {
       return `<div class="rstop ${pos} ${r.past ? 'is-past' : ''} ${isDone(x) ? 'is-done' : ''} ${before ? 'before-now' : ''}">
         <div class="rtime num">${fmtTime(x.start)}<small>${fmtTime(endOf(x))}</small></div>
         <div class="rline">${stationBtn(x)}</div>
-        <div class="rbody"><button type="button" class="rtitle" data-a="task-open" data-id="${x.id}">${esc(x.title)}</button>${taskMeta(x)}</div>
+        <div class="rbody"><button type="button" class="rtitle" data-a="task-open" data-id="${x.id}" ${x._occ ? `data-occ="${x._occ}"` : ''}>${esc(x.title)}</button>${taskMeta(x)}</div>
       </div>`;
     }).join('');
   }
@@ -229,7 +231,7 @@ function routeHTML(timed, untimed) {
     html += `<div class="rgroup">Sin hora</div>` + untimed.map(x => `
       <div class="unt ${isDone(x) ? 'is-done' : ''}">
         <div class="rline">${stationBtn(x)}</div>
-        <div class="rbody"><button type="button" class="rtitle" data-a="task-open" data-id="${x.id}">${esc(x.title)}</button>${taskMeta(x)}</div>
+        <div class="rbody"><button type="button" class="rtitle" data-a="task-open" data-id="${x.id}" ${x._occ ? `data-occ="${x._occ}"` : ''}>${esc(x.title)}</button>${taskMeta(x)}</div>
       </div>`).join('');
   }
   return `<div class="daylist">${html}</div>`;
@@ -302,17 +304,17 @@ function riskText(h, t) {
 
 function pendingPanelHTML(t) {
   const overdue = S.tasks.filter(isOverdue).sort(byDateStart);
-  const doing = S.tasks.filter(x => groupOf(x) === 'doing' && x.date !== t && !isOverdue(x)).sort(byOrder).slice(0, 6);
-  const soon = S.tasks.filter(x => x.date > t && x.date <= addDaysS(t, 7) && !isDone(x)).sort(byDateStart).slice(0, 6);
+  const doing = S.tasks.filter(x => !isRepeat(x) && groupOf(x) === 'doing' && x.date !== t && !isOverdue(x)).sort(byOrder).slice(0, 6);
+  const soon = S.tasks.filter(x => !isRepeat(x) && x.date > t && x.date <= addDaysS(t, 7) && !isDone(x)).sort(byDateStart).slice(0, 6);
   const undated = S.tasks.filter(x => !x.date && groupOf(x) === 'todo').length;
   if (!overdue.length && !doing.length && !soon.length) {
     return `<section class="panel" aria-labelledby="pendH"><div class="panel-h"><h2 id="pendH">Lo que viene</h2></div>
       <div class="empty"><p>Nada vencido ni en curso. Los próximos 7 días están despejados${undated ? ` y tienes ${plural(undated, 'tarea', 'tareas')} sin fecha en el tablero` : ''}.</p><a class="btn btn-sm" href="#/tablero">Abrir tablero</a></div></section>`;
   }
-  const row = (x, when, late) => `<div class="mini">${stationBtn(x, 'sm')}<div class="mini-b"><button type="button" class="rtitle" data-a="task-open" data-id="${x.id}">${esc(x.title)}</button>${taskMeta(x, { notes: false })}</div><div class="mini-when ${late ? 'late' : ''}">${when}</div></div>`;
+  const row = (x, when, late) => `<div class="mini">${stationBtn(x, 'sm')}<div class="mini-b"><button type="button" class="rtitle" data-a="task-open" data-id="${x.id}" ${x._occ ? `data-occ="${x._occ}"` : ''}>${esc(x.title)}</button>${taskMeta(x, { notes: false })}</div><div class="mini-when ${late ? 'late' : ''}">${when}</div></div>`;
   return `<section class="panel" aria-labelledby="pendH">
     <div class="panel-h"><h2 id="pendH">Lo que viene</h2>${overdue.length > 1 ? `<button type="button" class="btn btn-sm" data-a="overdue-all">Mover vencidas a hoy</button>` : ''}</div>
-    ${overdue.length ? `<div class="sub-h" style="color:var(--danger)"><span>${icon('alert')}Vencidas</span></div>${overdue.map(x => `<div class="mini">${stationBtn(x, 'sm')}<div class="mini-b"><button type="button" class="rtitle" data-a="task-open" data-id="${x.id}">${esc(x.title)}</button>${taskMeta(x, { notes: false })}</div><div class="mini-when late">${esc(fmtRel(x.date))}</div><button type="button" class="btn btn-sm" data-a="to-today" data-id="${x.id}">Hoy</button></div>`).join('')}` : ''}
+    ${overdue.length ? `<div class="sub-h" style="color:var(--danger)"><span>${icon('alert')}Vencidas</span></div>${overdue.map(x => `<div class="mini">${stationBtn(x, 'sm')}<div class="mini-b"><button type="button" class="rtitle" data-a="task-open" data-id="${x.id}" ${x._occ ? `data-occ="${x._occ}"` : ''}>${esc(x.title)}</button>${taskMeta(x, { notes: false })}</div><div class="mini-when late">${esc(fmtRel(x.date))}</div><button type="button" class="btn btn-sm" data-a="to-today" data-id="${x.id}">Hoy</button></div>`).join('')}` : ''}
     ${doing.length ? `<div class="sub-h"><span>${icon('status')}En curso</span><a href="#/tablero" class="btn btn-ghost btn-sm">Tablero</a></div>${doing.map(x => row(x, x.date ? esc(fmtRel(x.date)) : '')).join('')}` : ''}
     ${soon.length ? `<div class="sub-h"><span>${icon('calendar')}Próximos 7 días</span></div>${soon.map(x => row(x, `${esc(fmtRel(x.date))}${x.start ? '<br>' + fmtTime(x.start) : ''}`)).join('')}` : ''}
     <div style="height:8px"></div>
@@ -331,7 +333,7 @@ function submitCapture(form) {
   const inp = $('#capture', form);
   const p = parseQuick(inp.value);
   if (!p.title) { inp.focus(); return; }
-  const t = createTask({ title: p.title, date: p.date || todayS(), start: p.start, end: p.end, labels: p.labels, priority: p.priority ?? 0 });
+  const t = createTask({ title: p.title, date: p.date || todayS(), start: p.start, end: p.end, labels: p.labels, priority: p.priority ?? 0, repeat: p.repeat });
   ui.capture = '';
   ui.flash = null;
   render();
